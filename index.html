@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rent vs. Buy Calculator — Counts Home Equity &amp; Appreciation</title>
+  <meta name="description" content="A fair rent vs. buy calculator that compares the true unrecoverable costs of owning (interest, taxes, maintenance) against rent — and credits you for the equity and appreciation your home builds.">
+  <link rel="canonical" href="https://rent-vs-buy.pages.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Rent vs. Buy Calculator — Counts Home Equity &amp; Appreciation">
+  <meta property="og:description" content="Compare the true cost of renting vs. buying. Unlike most calculators, this one credits homeowners for equity and appreciation, and renters for investment returns on their down payment.">
+  <meta property="og:url" content="https://rent-vs-buy.pages.dev/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Rent vs. Buy Calculator — Counts Home Equity &amp; Appreciation">
+  <meta name="twitter:description" content="A fair rent vs. buy comparison: unrecoverable ownership costs vs. rent, with equity, appreciation, and opportunity cost all counted.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%A1%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "Rent vs. Buy Calculator",
+        "url": "https://rent-vs-buy.pages.dev/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Any",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "description": "A rent vs. buy calculator that compares unrecoverable ownership costs against rent, crediting homeowners for equity and appreciation and renters for investment returns on their saved down payment."
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How is this rent vs. buy calculator different from others?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Most calculators compare your total mortgage payment against rent. That overstates the cost of buying, because part of every mortgage payment is principal — money you keep as equity in an appreciating asset. This calculator only counts the unrecoverable costs of owning (interest, property tax, insurance, maintenance, HOA, and transaction costs) and credits you for the equity you hold at the end, net of selling costs. To keep the comparison fair, the renter is credited with investment returns on the down payment they never had to spend, plus any monthly savings."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the net cost of buying a home?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Net cost of buying equals everything you pay out (down payment, closing costs, mortgage payments, property tax, insurance, maintenance, HOA) minus what you get back at the end: your home's appreciated value less selling costs and the remaining mortgage balance, plus any investment gains during months when owning was cheaper than renting."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the net cost of renting?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Net cost of renting equals total rent paid minus the investment gains a renter earns by investing the down payment and closing costs they never spent, plus the monthly difference in any month when renting is cheaper than owning."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the breakeven point in a rent vs. buy decision?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The breakeven point is the year when the cumulative net cost of buying drops below the cumulative net cost of renting. Before that point, transaction costs (closing and selling costs) usually make renting cheaper; after it, equity growth and appreciation typically favor buying. The longer you stay, the more buying tends to win."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <h1>Rent vs. Buy Calculator</h1>
+    <p class="tagline">The fair comparison: unrecoverable costs of owning vs. rent — with the equity and appreciation you build fully counted.</p>
+  </header>
+
+  <main>
+    <div class="layout">
+      <form id="calc-form" class="inputs" aria-label="Calculator inputs">
+        <fieldset>
+          <legend>Home purchase</legend>
+          <div class="field">
+            <label for="price">Home price</label>
+            <div class="input-wrap prefix" data-unit="$"><input type="number" id="price" value="500000" min="1" step="10000"></div>
+          </div>
+          <div class="field">
+            <label for="down">Down payment</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="down" value="20" min="0" max="100" step="1"></div>
+          </div>
+          <div class="field">
+            <label for="rate">Mortgage rate</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="rate" value="6.5" min="0" max="25" step="0.125"></div>
+          </div>
+          <div class="field">
+            <label for="term">Loan term</label>
+            <div class="input-wrap suffix" data-unit="yrs"><input type="number" id="term" value="30" min="1" max="40" step="1"></div>
+          </div>
+          <div class="field">
+            <label for="closing">Buying closing costs</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="closing" value="3" min="0" max="10" step="0.5"></div>
+          </div>
+          <div class="field">
+            <label for="selling">Selling costs</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="selling" value="6" min="0" max="15" step="0.5"></div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Ownership costs (yearly)</legend>
+          <div class="field">
+            <label for="tax">Property tax</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="tax" value="1.1" min="0" max="10" step="0.05"></div>
+          </div>
+          <div class="field">
+            <label for="insurance">Home insurance</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="insurance" value="0.5" min="0" max="5" step="0.05"></div>
+          </div>
+          <div class="field">
+            <label for="maintenance">Maintenance</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="maintenance" value="1" min="0" max="5" step="0.1"></div>
+          </div>
+          <div class="field">
+            <label for="hoa">HOA / condo fees</label>
+            <div class="input-wrap prefix suffix-mo" data-unit="$"><input type="number" id="hoa" value="0" min="0" step="25"></div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Renting</legend>
+          <div class="field">
+            <label for="rent">Monthly rent</label>
+            <div class="input-wrap prefix" data-unit="$"><input type="number" id="rent" value="2500" min="1" step="50"></div>
+          </div>
+          <div class="field">
+            <label for="rentGrowth">Rent growth per year</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="rentGrowth" value="3" min="-5" max="20" step="0.25"></div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Assumptions</legend>
+          <div class="field">
+            <label for="appreciation">Home appreciation per year</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="appreciation" value="3.5" min="-10" max="20" step="0.25"></div>
+          </div>
+          <div class="field">
+            <label for="invReturn">Investment return per year</label>
+            <div class="input-wrap suffix" data-unit="%"><input type="number" id="invReturn" value="7" min="-10" max="25" step="0.25"></div>
+          </div>
+          <div class="field">
+            <label for="horizon">How long will you stay?</label>
+            <div class="input-wrap suffix" data-unit="yrs"><input type="number" id="horizon" value="10" min="1" max="40" step="1"></div>
+          </div>
+        </fieldset>
+      </form>
+
+      <section class="results" aria-live="polite">
+        <div id="verdict" class="verdict"></div>
+
+        <div class="tiles">
+          <div class="tile">
+            <span class="tile-label">Net cost of buying</span>
+            <span class="tile-value" id="tile-buy">–</span>
+            <span class="tile-note">after equity &amp; appreciation</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">Net cost of renting</span>
+            <span class="tile-value" id="tile-rent">–</span>
+            <span class="tile-note">after investment gains</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">Breakeven</span>
+            <span class="tile-value" id="tile-breakeven">–</span>
+            <span class="tile-note">when buying starts winning</span>
+          </div>
+          <div class="tile">
+            <span class="tile-label">True monthly cost of owning</span>
+            <span class="tile-value" id="tile-monthly">–</span>
+            <span class="tile-note">first-year avg, excl. principal</span>
+          </div>
+        </div>
+
+        <figure class="chart-figure">
+          <figcaption>
+            <span class="chart-title">Cumulative net cost over time</span>
+            <span class="chart-sub">Money out minus what you'd get back if you sold / cashed out that year</span>
+          </figcaption>
+          <div id="chart" class="chart-host"></div>
+          <div class="legend" id="legend">
+            <span class="legend-item"><span class="key key-buy"></span>Buying</span>
+            <span class="legend-item"><span class="key key-rent"></span>Renting</span>
+          </div>
+        </figure>
+
+        <details class="breakdown" open>
+          <summary>Where the money goes</summary>
+          <div class="breakdown-cols">
+            <table>
+              <caption>Buying</caption>
+              <tbody id="table-buy"></tbody>
+            </table>
+            <table>
+              <caption>Renting</caption>
+              <tbody id="table-rent"></tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <article class="prose">
+      <h2>Why this calculator is different</h2>
+      <p>Most rent vs. buy calculators — including well-known ones from NerdWallet and others — compare your <em>entire</em> monthly mortgage payment against rent. That framing quietly overstates the cost of buying, because a large part of every mortgage payment is <strong>principal</strong>: money you keep, stored as equity in an asset that usually appreciates. Principal isn't a cost. It's a forced investment.</p>
+      <p>This calculator compares what actually leaves your pocket forever:</p>
+      <ul>
+        <li><strong>Buying:</strong> mortgage interest, property tax, insurance, maintenance, HOA fees, and the one-time closing and selling costs. At the end of your time horizon, you're credited with your home's appreciated value, minus selling costs and whatever is left on the mortgage — that's the asset you walk away with.</li>
+        <li><strong>Renting:</strong> rent (growing each year), minus the investment gains a renter earns. To keep the comparison honest, the renter invests the down payment and closing costs they never had to spend, plus the difference in any month when renting is cheaper than owning. Symmetrically, if owning ever becomes cheaper month-to-month, the owner invests that difference.</li>
+      </ul>
+      <p>The result is a like-for-like <strong>net cost</strong>: total money out, minus the assets you'd hold at the end. Whichever number is lower is the better financial choice for your assumptions — and the chart shows the breakeven year where buying overtakes renting.</p>
+
+      <h2>How the math works</h2>
+      <p>The simulation runs month by month over your chosen time horizon:</p>
+      <ol>
+        <li>The mortgage amortizes normally: each month's interest is <code>balance × rate ÷ 12</code>, and the rest of the payment reduces the balance.</li>
+        <li>The home's value compounds at your appreciation rate. Property tax, insurance, and maintenance are charged as a percentage of the <em>current</em> home value, so they grow with it.</li>
+        <li>Rent grows once per year at your rent-growth rate.</li>
+        <li>Each month, whichever side has cash left over (relative to the other side's outflow) invests it at your investment return rate, compounding monthly.</li>
+        <li><strong>Net cost of buying</strong> at any point = down payment + closing costs + all payments so far − (home value × (1 − selling cost %) − remaining loan balance) − the owner's investment gains.</li>
+        <li><strong>Net cost of renting</strong> = all rent paid so far − the renter's investment gains (on the invested down payment, closing costs, and monthly savings).</li>
+      </ol>
+      <p>Taxes on investment gains, mortgage-interest deductions, and inflation adjustments are intentionally left out to keep the model transparent. They matter at the margins; the equity effect this calculator corrects for matters far more.</p>
+
+      <h2>Frequently asked questions</h2>
+      <h3>How is this rent vs. buy calculator different from others?</h3>
+      <p>It only counts the <em>unrecoverable</em> costs of owning — interest, taxes, insurance, maintenance, and transaction costs — and credits you for the equity you hold at the end. Most calculators treat your full mortgage payment as a cost, which ignores that principal payments build wealth in an appreciating asset.</p>
+      <h3>What is the breakeven point?</h3>
+      <p>The year when the cumulative net cost of buying drops below renting. Transaction costs make renting cheaper at first; equity growth and appreciation make buying win over time. If you'll move before breakeven, renting is usually the better call.</p>
+      <h3>What appreciation and investment return should I assume?</h3>
+      <p>Long-run US home appreciation has averaged roughly 3–4% per year nominally, and broad stock-market returns roughly 7–10% before inflation. Your market may differ — the point of the calculator is to test your own assumptions and see how sensitive the answer is.</p>
+      <h3>Does it account for the opportunity cost of the down payment?</h3>
+      <p>Yes. The renter's portfolio starts with the down payment plus closing costs, invested at your chosen return rate. This is the biggest factor most simple comparisons miss on the renting side, just as equity is the biggest factor missed on the buying side.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <p>Free and open. No data leaves your browser — everything is computed locally. This is a model, not financial advice.</p>
+  </footer>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

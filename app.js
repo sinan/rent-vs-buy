@@ -1,0 +1,422 @@
+"use strict";
+
+/* ---------------------------------------------------------------------------
+ * Rent vs. Buy — fair-comparison model
+ *
+ * Buying net cost  = down payment + closing costs + all monthly outflows
+ *                    − (home value × (1 − selling %) − loan balance)
+ *                    − owner's investment gains
+ * Renting net cost = all rent paid − renter's investment gains
+ *
+ * The renter's portfolio starts with the down payment + closing costs they
+ * never spent. Each month, whichever side is cheaper invests the difference,
+ * so both sides face the same total budget and the comparison is symmetric.
+ * ------------------------------------------------------------------------- */
+
+const INPUT_IDS = [
+  "price", "down", "rate", "term", "closing", "selling",
+  "tax", "insurance", "maintenance", "hoa",
+  "rent", "rentGrowth",
+  "appreciation", "invReturn", "horizon",
+];
+
+function readInputs() {
+  const v = {};
+  for (const id of INPUT_IDS) {
+    const n = parseFloat(document.getElementById(id).value);
+    v[id] = Number.isFinite(n) ? n : 0;
+  }
+  v.price = Math.max(1, v.price);
+  v.rent = Math.max(1, v.rent);
+  v.horizon = Math.min(40, Math.max(1, Math.round(v.horizon)));
+  v.term = Math.min(40, Math.max(1, Math.round(v.term)));
+  v.down = Math.min(100, Math.max(0, v.down));
+  return v;
+}
+
+function simulate(v) {
+  const months = v.horizon * 12;
+  const downAmt = v.price * v.down / 100;
+  const closingCost = v.price * v.closing / 100;
+  const loan0 = v.price - downAmt;
+  const mRate = v.rate / 100 / 12;
+  const nPay = v.term * 12;
+  const payment = loan0 <= 0 ? 0
+    : mRate > 0 ? loan0 * mRate / (1 - Math.pow(1 + mRate, -nPay))
+    : loan0 / nPay;
+
+  const valueFactor = Math.pow(1 + v.appreciation / 100, 1 / 12);
+  const invFactor = Math.pow(1 + v.invReturn / 100, 1 / 12);
+  const sellPct = v.selling / 100;
+
+  let balance = loan0;
+  let homeValue = v.price;
+  let rentNow = v.rent;
+
+  // Renter invests the cash they never had to put into the house.
+  let portRent = downAmt + closingCost;
+  let contribRent = portRent;
+  let portBuy = 0;
+  let contribBuy = 0;
+
+  let cumBuyOut = downAmt + closingCost;
+  let cumRent = 0;
+  const totals = { interest: 0, principal: 0, tax: 0, insurance: 0, maintenance: 0, hoa: 0 };
+  let firstYearOwnCost = 0;
+
+  const buySeries = [];
+  const rentSeries = [];
+  const equity0 = homeValue * (1 - sellPct) - balance;
+  buySeries.push(cumBuyOut - equity0);
+  rentSeries.push(0);
+
+  for (let m = 1; m <= months; m++) {
+    const interest = balance * mRate;
+    let pay = 0;
+    if (balance > 0.005 && m <= nPay) {
+      pay = Math.min(payment, balance + interest);
+    }
+    const principal = Math.max(0, pay - interest);
+    if (pay > 0) balance = Math.max(0, balance - principal);
+
+    homeValue *= valueFactor;
+    const tax = homeValue * v.tax / 100 / 12;
+    const ins = homeValue * v.insurance / 100 / 12;
+    const maint = homeValue * v.maintenance / 100 / 12;
+    const ownCost = pay + tax + ins + maint + v.hoa;
+
+    totals.interest += pay > 0 ? interest : 0;
+    totals.principal += principal;
+    totals.tax += tax;
+    totals.insurance += ins;
+    totals.maintenance += maint;
+    totals.hoa += v.hoa;
+    if (m <= 12) firstYearOwnCost += ownCost - principal;
+
+    portRent *= invFactor;
+    portBuy *= invFactor;
+    const diff = ownCost - rentNow;
+    if (diff > 0) { portRent += diff; contribRent += diff; }
+    else if (diff < 0) { portBuy += -diff; contribBuy += -diff; }
+
+    cumBuyOut += ownCost;
+    cumRent += rentNow;
+
+    const equityNet = homeValue * (1 - sellPct) - balance;
+    buySeries.push(cumBuyOut - equityNet - (portBuy - contribBuy));
+    rentSeries.push(cumRent - (portRent - contribRent));
+
+    if (m % 12 === 0) rentNow *= 1 + v.rentGrowth / 100;
+  }
+
+  let breakevenMonth = null;
+  for (let m = 1; m <= months; m++) {
+    if (buySeries[m] <= rentSeries[m]) { breakevenMonth = m; break; }
+  }
+
+  return {
+    months,
+    buySeries,
+    rentSeries,
+    breakevenMonth,
+    netBuy: buySeries[months],
+    netRent: rentSeries[months],
+    monthlyOwnCost: firstYearOwnCost / Math.min(12, months),
+    downAmt,
+    closingCost,
+    totals,
+    saleProceeds: homeValue * (1 - sellPct) - balance,
+    gainsBuy: portBuy - contribBuy,
+    gainsRent: portRent - contribRent,
+    cumRent,
+    finalHomeValue: homeValue,
+  };
+}
+
+/* ------------------------------- formatting ------------------------------ */
+
+const fmtFull = new Intl.NumberFormat("en-US", {
+  style: "currency", currency: "USD", maximumFractionDigits: 0,
+});
+
+function money(x) { return fmtFull.format(Math.round(x)); }
+
+function moneyCompact(x) {
+  const sign = x < 0 ? "−" : "";
+  const a = Math.abs(x);
+  if (a >= 1e6) return sign + "$" + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+  if (a >= 1e3) return sign + "$" + Math.round(a / 1e3) + "K";
+  return sign + "$" + Math.round(a);
+}
+
+function yearsLabel(months) {
+  const y = months / 12;
+  if (months % 12 === 0) return y + (y === 1 ? " year" : " years");
+  return y.toFixed(1) + " years";
+}
+
+/* --------------------------------- chart -------------------------------- */
+
+const CHART = { w: 720, h: 330, top: 14, right: 88, bottom: 30, left: 56 };
+
+function niceTicks(min, max, count) {
+  const span = max - min || 1;
+  const step0 = span / Math.max(1, count);
+  const mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  let step = mag;
+  for (const k of [1, 2, 2.5, 5, 10]) {
+    if (mag * k >= step0) { step = mag * k; break; }
+  }
+  const ticks = [];
+  for (let t = Math.ceil(min / step) * step; t <= max + step * 1e-6; t += step) {
+    ticks.push(Math.abs(t) < step * 1e-6 ? 0 : t);
+  }
+  return ticks;
+}
+
+function renderChart(sim, horizonYears) {
+  document.getElementById("tooltip").hidden = true;
+  const host = document.getElementById("chart");
+  const { w, h, top, right, bottom, left } = CHART;
+  const pw = w - left - right;
+  const ph = h - top - bottom;
+  const n = sim.months;
+
+  const allVals = sim.buySeries.concat(sim.rentSeries, [0]);
+  let yMin = Math.min(...allVals);
+  let yMax = Math.max(...allVals);
+  if (yMax === yMin) yMax = yMin + 1;
+  const pad = (yMax - yMin) * 0.06;
+  yMin -= pad; yMax += pad;
+
+  const x = (m) => left + (m / n) * pw;
+  const y = (val) => top + (1 - (val - yMin) / (yMax - yMin)) * ph;
+
+  const path = (series) =>
+    series.map((val, i) => (i === 0 ? "M" : "L") + x(i).toFixed(2) + "," + y(val).toFixed(2)).join("");
+
+  const yTicks = niceTicks(yMin, yMax, 5);
+  const xStep = horizonYears <= 10 ? 1 : horizonYears <= 20 ? 2 : 5;
+  const xTicks = [];
+  for (let yr = 0; yr <= horizonYears; yr += xStep) xTicks.push(yr);
+
+  let g = "";
+
+  // horizontal gridlines + y labels
+  for (const t of yTicks) {
+    const yy = y(t).toFixed(2);
+    const isZero = t === 0 && yMin < 0;
+    g += `<line x1="${left}" x2="${left + pw}" y1="${yy}" y2="${yy}" stroke="${isZero ? "var(--baseline)" : "var(--grid)"}" stroke-width="1"/>`;
+    g += `<text x="${left - 8}" y="${yy}" dy="0.34em" text-anchor="end" class="ax">${moneyCompact(t)}</text>`;
+  }
+  // x axis
+  const yBase = (top + ph).toFixed(2);
+  g += `<line x1="${left}" x2="${left + pw}" y1="${yBase}" y2="${yBase}" stroke="var(--baseline)" stroke-width="1"/>`;
+  for (const yr of xTicks) {
+    const xx = x(yr * 12).toFixed(2);
+    g += `<text x="${xx}" y="${top + ph + 18}" text-anchor="middle" class="ax">${yr}${yr === xTicks[xTicks.length - 1] ? " yrs" : ""}</text>`;
+  }
+
+  // breakeven marker
+  if (sim.breakevenMonth !== null && sim.breakevenMonth > 0) {
+    const bx = x(sim.breakevenMonth).toFixed(2);
+    g += `<line x1="${bx}" x2="${bx}" y1="${top}" y2="${top + ph}" stroke="var(--baseline)" stroke-width="1" stroke-dasharray="none" opacity="0.8"/>`;
+    g += `<text x="${bx}" y="${top - 2}" text-anchor="middle" class="ax">breakeven</text>`;
+  }
+
+  // series lines
+  g += `<path d="${path(sim.buySeries)}" fill="none" stroke="var(--series-buy)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  g += `<path d="${path(sim.rentSeries)}" fill="none" stroke="var(--series-rent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+  // end markers with surface ring
+  const endBuyY = y(sim.buySeries[n]);
+  const endRentY = y(sim.rentSeries[n]);
+  const endX = x(n);
+  g += `<circle cx="${endX}" cy="${endBuyY}" r="4.5" fill="var(--series-buy)" stroke="var(--surface)" stroke-width="2"/>`;
+  g += `<circle cx="${endX}" cy="${endRentY}" r="4.5" fill="var(--series-rent)" stroke="var(--surface)" stroke-width="2"/>`;
+
+  // direct end labels (nudge apart if they collide)
+  let lBuyY = endBuyY, lRentY = endRentY;
+  if (Math.abs(lBuyY - lRentY) < 26) {
+    const mid = (lBuyY + lRentY) / 2;
+    if (lBuyY <= lRentY) { lBuyY = mid - 13; lRentY = mid + 13; }
+    else { lBuyY = mid + 13; lRentY = mid - 13; }
+  }
+  g += `<text x="${endX + 9}" y="${lBuyY}" dy="-0.15em" class="end-label">Buying</text>`;
+  g += `<text x="${endX + 9}" y="${lBuyY}" dy="0.95em" class="end-value">${moneyCompact(sim.buySeries[n])}</text>`;
+  g += `<text x="${endX + 9}" y="${lRentY}" dy="-0.15em" class="end-label">Renting</text>`;
+  g += `<text x="${endX + 9}" y="${lRentY}" dy="0.95em" class="end-value">${moneyCompact(sim.rentSeries[n])}</text>`;
+
+  // hover layer
+  g += `<line id="crosshair" x1="0" x2="0" y1="${top}" y2="${top + ph}" stroke="var(--baseline)" stroke-width="1" visibility="hidden"/>`;
+  g += `<circle id="hover-buy" r="4" fill="var(--series-buy)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
+  g += `<circle id="hover-rent" r="4" fill="var(--series-rent)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
+  g += `<rect id="hit" x="${left}" y="${top}" width="${pw}" height="${ph}" fill="transparent"/>`;
+
+  host.innerHTML =
+    `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Line chart of cumulative net cost of buying versus renting over ${horizonYears} years">` +
+    `<style>.ax{font:11px system-ui,sans-serif;fill:var(--text-muted)}.end-label{font:600 12px system-ui,sans-serif;fill:var(--text-secondary)}.end-value{font:11px system-ui,sans-serif;fill:var(--text-muted)}</style>` +
+    g + `</svg>`;
+
+  attachHover(host.querySelector("svg"), sim, x, y);
+}
+
+function attachHover(svg, sim, x, y) {
+  const tooltip = document.getElementById("tooltip");
+  const crosshair = svg.querySelector("#crosshair");
+  const dotBuy = svg.querySelector("#hover-buy");
+  const dotRent = svg.querySelector("#hover-rent");
+  const hit = svg.querySelector("#hit");
+
+  function toSvgX(evt) {
+    const pt = new DOMPoint(evt.clientX, evt.clientY);
+    return pt.matrixTransform(svg.getScreenCTM().inverse()).x;
+  }
+
+  function show(evt) {
+    const sx = toSvgX(evt);
+    const { left } = CHART;
+    const pw = CHART.w - CHART.left - CHART.right;
+    const m = Math.max(0, Math.min(sim.months, Math.round(((sx - left) / pw) * sim.months)));
+    const cx = x(m);
+    crosshair.setAttribute("x1", cx); crosshair.setAttribute("x2", cx);
+    crosshair.removeAttribute("visibility");
+    dotBuy.setAttribute("cx", cx); dotBuy.setAttribute("cy", y(sim.buySeries[m]));
+    dotBuy.removeAttribute("visibility");
+    dotRent.setAttribute("cx", cx); dotRent.setAttribute("cy", y(sim.rentSeries[m]));
+    dotRent.removeAttribute("visibility");
+
+    const diff = sim.rentSeries[m] - sim.buySeries[m];
+    tooltip.innerHTML =
+      `<div class="tt-title">${m === 0 ? "Day one" : "After " + yearsLabel(m)}</div>` +
+      `<div class="tt-row"><span class="tt-key"><span class="dot" style="background:var(--series-buy)"></span>Buying</span><span class="val">${money(sim.buySeries[m])}</span></div>` +
+      `<div class="tt-row"><span class="tt-key"><span class="dot" style="background:var(--series-rent)"></span>Renting</span><span class="val">${money(sim.rentSeries[m])}</span></div>` +
+      `<div class="tt-row"><span class="tt-key">${diff >= 0 ? "Buying ahead by" : "Renting ahead by"}</span><span class="val">${money(Math.abs(diff))}</span></div>`;
+    tooltip.hidden = false;
+    const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
+    let tx = evt.clientX + 14, ty = evt.clientY - th - 10;
+    if (tx + tw > window.innerWidth - 8) tx = evt.clientX - tw - 14;
+    if (ty < 8) ty = evt.clientY + 16;
+    tooltip.style.left = tx + "px";
+    tooltip.style.top = ty + "px";
+  }
+
+  function hide() {
+    tooltip.hidden = true;
+    crosshair.setAttribute("visibility", "hidden");
+    dotBuy.setAttribute("visibility", "hidden");
+    dotRent.setAttribute("visibility", "hidden");
+  }
+
+  hit.addEventListener("pointermove", show);
+  hit.addEventListener("pointerdown", show);
+  hit.addEventListener("pointerleave", hide);
+  currentHideHover = hide;
+}
+
+let currentHideHover = null;
+window.addEventListener("scroll", () => { if (currentHideHover) currentHideHover(); }, { passive: true });
+
+/* ------------------------------- rendering ------------------------------- */
+
+function renderVerdict(sim, v) {
+  const el = document.getElementById("verdict");
+  const diff = sim.netRent - sim.netBuy;
+  const winner = diff >= 0 ? "Buying" : "Renting";
+  const amount = money(Math.abs(diff));
+  let breakevenText;
+  if (sim.breakevenMonth === null) {
+    breakevenText = diff >= 0 ? "" : ` Buying never breaks even within ${v.horizon} years under these assumptions.`;
+  } else if (sim.breakevenMonth === 0) {
+    breakevenText = " Buying is ahead from day one.";
+  } else {
+    breakevenText = ` Buying breaks even after about ${yearsLabel(sim.breakevenMonth)}.`;
+  }
+  el.innerHTML =
+    `Over <strong>${v.horizon} years</strong>, <strong>${winner.toLowerCase()}</strong> comes out ahead by ` +
+    `<span class="amount-good">${amount}</span>.${breakevenText}`;
+}
+
+function renderTiles(sim) {
+  document.getElementById("tile-buy").textContent = money(sim.netBuy);
+  document.getElementById("tile-rent").textContent = money(sim.netRent);
+  document.getElementById("tile-breakeven").textContent =
+    sim.breakevenMonth === null ? "Never"
+    : sim.breakevenMonth === 0 ? "Day one"
+    : yearsLabel(sim.breakevenMonth);
+  document.getElementById("tile-monthly").textContent = money(sim.monthlyOwnCost) + "/mo";
+}
+
+function row(label, val, cls) {
+  return `<tr${cls ? ` class="${cls}"` : ""}><td>${label}</td><td>${val}</td></tr>`;
+}
+
+function renderTables(sim, v) {
+  const t = sim.totals;
+  let buy =
+    row("Down payment", money(sim.downAmt)) +
+    row("Closing costs", money(sim.closingCost)) +
+    row("Mortgage interest", money(t.interest)) +
+    row("Principal paid", money(t.principal)) +
+    row("Property tax", money(t.tax)) +
+    row("Insurance", money(t.insurance)) +
+    row("Maintenance", money(t.maintenance));
+  if (t.hoa > 0) buy += row("HOA fees", money(t.hoa));
+  buy += row("Sale proceeds (after selling costs &amp; payoff)", "−" + money(sim.saleProceeds), "credit");
+  if (sim.gainsBuy > 0.5) buy += row("Investment gains (months owning was cheaper)", "−" + money(sim.gainsBuy), "credit");
+  buy += row("Net cost of buying", money(sim.netBuy), "total");
+  document.getElementById("table-buy").innerHTML = buy;
+
+  const rent =
+    row(`Total rent paid (${v.horizon} yrs)`, money(sim.cumRent)) +
+    row("Investment gains (down payment + monthly savings, invested)", "−" + money(sim.gainsRent), "credit") +
+    row("Net cost of renting", money(sim.netRent), "total");
+  document.getElementById("table-rent").innerHTML = rent;
+}
+
+/* ------------------------------ URL state ------------------------------- */
+
+function loadFromUrl() {
+  const params = new URLSearchParams(location.search);
+  for (const id of INPUT_IDS) {
+    if (params.has(id)) {
+      const n = parseFloat(params.get(id));
+      if (Number.isFinite(n)) document.getElementById(id).value = n;
+    }
+  }
+}
+
+let urlTimer = null;
+function saveToUrl(v) {
+  clearTimeout(urlTimer);
+  urlTimer = setTimeout(() => {
+    const params = new URLSearchParams();
+    for (const id of INPUT_IDS) {
+      const el = document.getElementById(id);
+      if (parseFloat(el.value) !== parseFloat(el.defaultValue)) params.set(id, el.value);
+    }
+    const qs = params.toString();
+    history.replaceState(null, "", qs ? "?" + qs : location.pathname);
+  }, 400);
+}
+
+/* --------------------------------- main ---------------------------------- */
+
+function update() {
+  const v = readInputs();
+  const sim = simulate(v);
+  renderVerdict(sim, v);
+  renderTiles(sim);
+  renderChart(sim, v.horizon);
+  renderTables(sim, v);
+  saveToUrl(v);
+}
+
+document.getElementById("calc-form").addEventListener("input", update);
+document.getElementById("calc-form").addEventListener("submit", (e) => e.preventDefault());
+// Scrolling past a focused number input silently changes its value — disable that.
+document.getElementById("calc-form").addEventListener("wheel", (e) => {
+  if (e.target.matches('input[type="number"]')) e.target.blur();
+}, { passive: true });
+loadFromUrl();
+update();
