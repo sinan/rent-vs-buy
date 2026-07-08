@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://rent-vs-buy.pages.dev/sitemap.xml
+Sitemap: https://sinan.github.io/rent-vs-buy/sitemap.xml

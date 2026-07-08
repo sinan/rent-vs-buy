@@ -34,21 +34,15 @@ python3 -m http.server 8080
 # or: npx serve .
 ```
 
-## Deploy to Cloudflare Pages
+## Deploy (GitHub Pages)
 
-Direct upload (no git required):
+Live at <https://sinan.github.io/rent-vs-buy/>. Deploys are automatic: push to
+`main` and GitHub Pages serves the repo root (no build step; `.nojekyll`
+disables Jekyll processing).
 
-```sh
-npx wrangler pages deploy . --project-name rent-vs-buy
-```
-
-Or connect the repo in the Cloudflare dashboard (Workers & Pages → Create →
-Pages): no build command, output directory `/`.
-
-**After you have a domain**, update the absolute URLs (canonical, Open Graph,
-JSON-LD, sitemap, robots) in `index.html`, `sitemap.xml`, and `robots.txt` —
-they currently point at `https://rent-vs-buy.pages.dev/`. Then submit the
-sitemap in Google Search Console.
+**If the site moves to a custom domain**, update the absolute URLs (canonical,
+Open Graph, JSON-LD, sitemap, robots) in `index.html`, `sitemap.xml`, and
+`robots.txt`. Then submit the sitemap in Google Search Console.
 
 ## SEO notes
 
