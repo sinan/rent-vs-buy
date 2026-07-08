@@ -66,7 +66,13 @@ function simulate(v) {
 
   const buySeries = [];
   const rentSeries = [];
+  // cumulative per-month components, for the hover tooltip
+  const detail = {
+    interest: [0], principal: [0], expenses: [0], rentPaid: [0],
+    gainsBuy: [0], gainsRent: [0], equity: [],
+  };
   const equity0 = homeValue * (1 - sellPct) - balance;
+  detail.equity.push(equity0);
   buySeries.push(cumBuyOut - equity0);
   rentSeries.push(0);
 
@@ -106,6 +112,14 @@ function simulate(v) {
     buySeries.push(cumBuyOut - equityNet - (portBuy - contribBuy));
     rentSeries.push(cumRent - (portRent - contribRent));
 
+    detail.interest.push(totals.interest);
+    detail.principal.push(totals.principal);
+    detail.expenses.push(totals.tax + totals.insurance + totals.maintenance + totals.hoa);
+    detail.rentPaid.push(cumRent);
+    detail.gainsBuy.push(portBuy - contribBuy);
+    detail.gainsRent.push(portRent - contribRent);
+    detail.equity.push(equityNet);
+
     if (m % 12 === 0) rentNow *= 1 + v.rentGrowth / 100;
   }
 
@@ -118,6 +132,8 @@ function simulate(v) {
     months,
     buySeries,
     rentSeries,
+    detail,
+    upfront: downAmt + closingCost,
     breakevenMonth,
     netBuy: buySeries[months],
     netRent: rentSeries[months],
@@ -147,6 +163,15 @@ function moneyCompact(x) {
   if (a >= 1e6) return sign + "$" + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
   if (a >= 1e3) return sign + "$" + Math.round(a / 1e3) + "K";
   return sign + "$" + Math.round(a);
+}
+
+function monthsLabel(m) {
+  const y = Math.floor(m / 12);
+  const mo = m % 12;
+  const parts = [];
+  if (y > 0) parts.push(y + (y === 1 ? " year" : " years"));
+  if (mo > 0) parts.push(mo + (mo === 1 ? " month" : " months"));
+  return parts.join(", ");
 }
 
 function yearsLabel(months) {
@@ -202,6 +227,25 @@ function renderChart(sim, horizonYears) {
 
   let g = "";
 
+  // cost/gain background washes: red fades in above the zero line, green below
+  const yZero = Math.max(top, Math.min(top + ph, y(0)));
+  g += `<defs>` +
+    `<linearGradient id="grad-loss" gradientUnits="userSpaceOnUse" x1="0" y1="${yZero}" x2="0" y2="${top}">` +
+    `<stop offset="0" style="stop-color:var(--loss)" stop-opacity="0"/>` +
+    `<stop offset="1" style="stop-color:var(--loss)" stop-opacity="0.14"/>` +
+    `</linearGradient>` +
+    `<linearGradient id="grad-gain" gradientUnits="userSpaceOnUse" x1="0" y1="${yZero}" x2="0" y2="${top + ph}">` +
+    `<stop offset="0" style="stop-color:var(--gain)" stop-opacity="0"/>` +
+    `<stop offset="1" style="stop-color:var(--gain)" stop-opacity="0.14"/>` +
+    `</linearGradient>` +
+    `</defs>`;
+  if (yZero - top > 0.5) {
+    g += `<rect x="${left}" y="${top}" width="${pw}" height="${(yZero - top).toFixed(2)}" fill="url(#grad-loss)"/>`;
+  }
+  if (top + ph - yZero > 0.5) {
+    g += `<rect x="${left}" y="${yZero.toFixed(2)}" width="${pw}" height="${(top + ph - yZero).toFixed(2)}" fill="url(#grad-gain)"/>`;
+  }
+
   // horizontal gridlines + y labels
   for (const t of yTicks) {
     const yy = y(t).toFixed(2);
@@ -220,8 +264,20 @@ function renderChart(sim, horizonYears) {
   // breakeven marker
   if (sim.breakevenMonth !== null && sim.breakevenMonth > 0) {
     const bx = x(sim.breakevenMonth).toFixed(2);
-    g += `<line x1="${bx}" x2="${bx}" y1="${top}" y2="${top + ph}" stroke="var(--baseline)" stroke-width="1" stroke-dasharray="none" opacity="0.8"/>`;
+    g += `<line x1="${bx}" x2="${bx}" y1="${top}" y2="${top + ph}" stroke="var(--baseline)" stroke-width="1" opacity="0.8"/>`;
     g += `<text x="${bx}" y="${top - 2}" text-anchor="middle" class="ax">breakeven</text>`;
+  }
+
+  // a $ above each curve where that option starts making money overall
+  const firstNegative = (series) => {
+    for (let m = 1; m < series.length; m++) if (series[m] < 0) return m;
+    return null;
+  };
+  for (const [series, color] of [[sim.buySeries, "var(--series-buy)"], [sim.rentSeries, "var(--series-rent)"]]) {
+    const mB = firstNegative(series);
+    if (mB !== null) {
+      g += `<text x="${x(mB).toFixed(2)}" y="${(y(series[mB]) - 9).toFixed(2)}" text-anchor="middle" class="dollar" fill="${color}">$</text>`;
+    }
   }
 
   // series lines
@@ -255,7 +311,7 @@ function renderChart(sim, horizonYears) {
 
   host.innerHTML =
     `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Line chart of cumulative net cost of buying versus renting over ${horizonYears} years">` +
-    `<style>.ax{font:11px system-ui,sans-serif;fill:var(--text-muted)}.end-label{font:600 12px system-ui,sans-serif;fill:var(--text-secondary)}.end-value{font:11px system-ui,sans-serif;fill:var(--text-muted)}</style>` +
+    `<style>.ax{font:11px system-ui,sans-serif;fill:var(--text-muted)}.end-label{font:600 12px system-ui,sans-serif;fill:var(--text-secondary)}.end-value{font:11px system-ui,sans-serif;fill:var(--text-muted)}.dollar{font:700 14px system-ui,sans-serif;paint-order:stroke;stroke:var(--surface);stroke-width:3px}</style>` +
     g + `</svg>`;
 
   attachHover(host.querySelector("svg"), sim, x, y);
@@ -286,12 +342,38 @@ function attachHover(svg, sim, x, y) {
     dotRent.setAttribute("cx", cx); dotRent.setAttribute("cy", y(sim.rentSeries[m]));
     dotRent.removeAttribute("visibility");
 
+    const d = sim.detail;
     const diff = sim.rentSeries[m] - sim.buySeries[m];
+    // same convention as the breakdown box: money out red with −, money back green unsigned
+    const paid = (label, val) =>
+      `<div class="tt-row tt-sub"><span>${label}</span><span class="val cost">−${money(val)}</span></div>`;
+    const earned = (label, val) =>
+      `<div class="tt-row tt-sub"><span>${label}</span><span class="val credit">${money(val)}</span></div>`;
+    const headVal = (net) =>
+      net < 0 ? `<span class="val credit">${money(-net)}</span>` : `<span class="val cost">−${money(net)}</span>`;
+    const inBlackNote = (net) =>
+      net < 0 ? `<div class="tt-row tt-sub tt-black">$&nbsp; You're making money overall</div>` : "";
+
+    let buyRows =
+      paid("Down payment &amp; closing", sim.upfront) +
+      paid("Principal paid", d.principal[m]) +
+      paid("Interest paid", d.interest[m]) +
+      paid("Tax, insurance &amp; upkeep", d.expenses[m]) +
+      earned("Sale proceeds if sold now", d.equity[m]);
+    if (d.gainsBuy[m] > 0.5) buyRows += earned("Investment gains", d.gainsBuy[m]);
+    buyRows += inBlackNote(sim.buySeries[m]);
+
+    let rentRows = paid("Rent paid", d.rentPaid[m]);
+    if (d.gainsRent[m] > 0.5) rentRows += earned("Investment gains", d.gainsRent[m]);
+    rentRows += inBlackNote(sim.rentSeries[m]);
+
     tooltip.innerHTML =
-      `<div class="tt-title">${m === 0 ? "Day one" : "After " + yearsLabel(m)}</div>` +
-      `<div class="tt-row"><span class="tt-key"><span class="dot" style="background:var(--series-buy)"></span>Buying</span><span class="val">${money(sim.buySeries[m])}</span></div>` +
-      `<div class="tt-row"><span class="tt-key"><span class="dot" style="background:var(--series-rent)"></span>Renting</span><span class="val">${money(sim.rentSeries[m])}</span></div>` +
-      `<div class="tt-row"><span class="tt-key">${diff >= 0 ? "Buying ahead by" : "Renting ahead by"}</span><span class="val">${money(Math.abs(diff))}</span></div>`;
+      `<div class="tt-title">${m === 0 ? "Day one" : "After " + monthsLabel(m)}</div>` +
+      `<div class="tt-row tt-head"><span class="tt-key"><span class="dot" style="background:var(--series-buy)"></span>Buying</span>${headVal(sim.buySeries[m])}</div>` +
+      buyRows +
+      `<div class="tt-row tt-head"><span class="tt-key"><span class="dot" style="background:var(--series-rent)"></span>Renting</span>${headVal(sim.rentSeries[m])}</div>` +
+      rentRows +
+      `<div class="tt-row tt-verdict"><span class="tt-key">${diff >= 0 ? "Buying ahead by" : "Renting ahead by"}</span><span class="val">${money(Math.abs(diff))}</span></div>`;
     tooltip.hidden = false;
     const tw = tooltip.offsetWidth, th = tooltip.offsetHeight;
     let tx = evt.clientX + 14, ty = evt.clientY - th - 10;
@@ -319,8 +401,7 @@ window.addEventListener("scroll", () => { if (currentHideHover) currentHideHover
 
 /* ------------------------------- rendering ------------------------------- */
 
-function renderVerdict(sim, v) {
-  const el = document.getElementById("verdict");
+function verdictHTML(sim, v) {
   const diff = sim.netRent - sim.netBuy;
   const winner = diff >= 0 ? "Buying" : "Renting";
   const amount = money(Math.abs(diff));
@@ -332,18 +413,27 @@ function renderVerdict(sim, v) {
   } else {
     breakevenText = ` Buying breaks even after about ${yearsLabel(sim.breakevenMonth)}.`;
   }
-  el.innerHTML =
+  return (
     `Over <strong>${v.horizon} years</strong>, <strong>${winner.toLowerCase()}</strong> comes out ahead by ` +
-    `<span class="amount-good">${amount}</span>.${breakevenText}`;
+    `<span class="amount-good">${amount}</span>.${breakevenText}`
+  );
+}
+
+function renderVerdict(sim, v) {
+  document.getElementById("verdict").innerHTML = verdictHTML(sim, v);
 }
 
 function renderTiles(sim) {
-  document.getElementById("tile-buy").textContent = money(sim.netBuy);
-  document.getElementById("tile-rent").textContent = money(sim.netRent);
-  document.getElementById("tile-breakeven").textContent =
-    sim.breakevenMonth === null ? "Never"
-    : sim.breakevenMonth === 0 ? "Day one"
-    : yearsLabel(sim.breakevenMonth);
+  const costTile = (valueId, labelId, net, costLabel, gainLabel) => {
+    const value = document.getElementById(valueId);
+    const isGain = net < 0;
+    value.textContent = money(Math.abs(net));
+    value.classList.toggle("gain", isGain);
+    value.classList.toggle("cost", !isGain);
+    document.getElementById(labelId).textContent = isGain ? gainLabel : costLabel;
+  };
+  costTile("tile-buy", "label-buy", sim.netBuy, "Net cost of buying", "You make money buying");
+  costTile("tile-rent", "label-rent", sim.netRent, "Net cost of renting", "You make money renting");
   document.getElementById("tile-monthly").textContent = money(sim.monthlyOwnCost) + "/mo";
 }
 
@@ -353,25 +443,38 @@ function row(label, val, cls) {
 
 function renderTables(sim, v) {
   const t = sim.totals;
+  // money leaving your pocket: red with a minus; money coming back: green, no sign
+  const paid = (label, val) => row(label, "−" + money(val), "cost");
+  const earned = (label, val) => row(label, money(val), "credit");
+
   let buy =
-    row("Down payment", money(sim.downAmt)) +
-    row("Closing costs", money(sim.closingCost)) +
-    row("Mortgage interest", money(t.interest)) +
-    row("Principal paid", money(t.principal)) +
-    row("Property tax", money(t.tax)) +
-    row("Insurance", money(t.insurance)) +
-    row("Maintenance", money(t.maintenance));
-  if (t.hoa > 0) buy += row("HOA fees", money(t.hoa));
-  buy += row("Sale proceeds (after selling costs &amp; payoff)", "−" + money(sim.saleProceeds), "credit");
-  if (sim.gainsBuy > 0.5) buy += row("Investment gains (months owning was cheaper)", "−" + money(sim.gainsBuy), "credit");
-  buy += row("Net cost of buying", money(sim.netBuy), "total");
+    paid("Down payment", sim.downAmt) +
+    paid("Closing costs", sim.closingCost) +
+    paid("Mortgage interest", t.interest) +
+    paid("Principal paid", t.principal) +
+    paid("Property tax", t.tax) +
+    paid("Insurance", t.insurance) +
+    paid("Maintenance", t.maintenance);
+  if (t.hoa > 0) buy += paid("HOA fees", t.hoa);
+  buy += earned("Sale proceeds (after selling costs &amp; payoff)", sim.saleProceeds);
+  if (sim.gainsBuy > 0.5) buy += earned("Investment gains (months owning was cheaper)", sim.gainsBuy);
   document.getElementById("table-buy").innerHTML = buy;
 
   const rent =
-    row(`Total rent paid (${v.horizon} yrs)`, money(sim.cumRent)) +
-    row("Investment gains (down payment + monthly savings, invested)", "−" + money(sim.gainsRent), "credit") +
-    row("Net cost of renting", money(sim.netRent), "total");
+    paid(`Total rent paid (${v.horizon} yrs)`, sim.cumRent) +
+    earned("Investment gains (down payment + monthly savings, invested)", sim.gainsRent);
   document.getElementById("table-rent").innerHTML = rent;
+
+  const totalRow = (net, costLabel, gainLabel) =>
+    net < 0
+      ? row(gainLabel, money(-net), "total credit")
+      : row(costLabel, "−" + money(net), "total cost");
+  document.getElementById("total-buy").innerHTML =
+    totalRow(sim.netBuy, "Net cost of buying", "You make money buying");
+  document.getElementById("total-rent").innerHTML =
+    totalRow(sim.netRent, "Net cost of renting", "You make money renting");
+
+  document.getElementById("bd-conclusion").innerHTML = verdictHTML(sim, v);
 }
 
 /* ------------------------------ URL state ------------------------------- */

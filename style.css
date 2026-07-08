@@ -10,6 +10,8 @@
   --series-buy: #2a78d6;
   --series-rent: #1baf7a;
   --good: #006300;
+  --loss: #d03b3b;
+  --gain: #0ca30c;
   --accent-wash: rgba(42, 120, 214, 0.08);
 }
 
@@ -26,6 +28,8 @@
     --series-buy: #3987e5;
     --series-rent: #199e70;
     --good: #0ca30c;
+    --loss: #e66767;
+    --gain: #0ca30c;
     --accent-wash: rgba(57, 135, 229, 0.12);
   }
 }
@@ -214,6 +218,9 @@ main {
   letter-spacing: -0.01em;
 }
 
+.tile-value.gain { color: var(--good); }
+.tile-value.cost { color: var(--loss); }
+
 .tile-note {
   font-size: 0.72rem;
   color: var(--text-muted);
@@ -305,6 +312,33 @@ main {
   gap: 6px;
 }
 
+.tooltip .tt-head {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-top: 5px;
+}
+
+.tooltip .tt-sub {
+  padding-left: 15px;
+  font-size: 0.78rem;
+}
+
+.tooltip .tt-sub .val { font-weight: 400; }
+
+.tooltip .val.credit { color: var(--good); }
+.tooltip .val.cost { color: var(--loss); }
+
+.tooltip .tt-black {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.tooltip .tt-verdict {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--grid);
+}
+
 .tooltip .dot {
   width: 8px;
   height: 8px;
@@ -365,7 +399,20 @@ main {
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
+  white-space: nowrap;
+  padding-left: 12px;
 }
+
+.bd-col {
+  display: flex;
+  flex-direction: column;
+}
+
+/* rows sit at the top; the total table is pushed to the bottom of the column */
+.bd-col > table:first-child { margin-bottom: auto; }
+.bd-col > table:first-child tr:last-child td { border-bottom: none; }
+
+.bd-total td { border-top: 1px solid var(--grid); }
 
 .breakdown tr.total td {
   border-bottom: none;
@@ -375,6 +422,16 @@ main {
 }
 
 .breakdown tr.credit td:last-child { color: var(--good); }
+.breakdown tr.cost td:last-child { color: var(--loss); }
+
+.bd-conclusion {
+  margin: 14px 0 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--grid);
+  font-size: 0.95rem;
+}
+
+.bd-conclusion .amount-good { color: var(--good); font-weight: 650; }
 
 /* ---------- Prose ---------- */
 
