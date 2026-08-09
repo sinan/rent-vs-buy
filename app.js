@@ -289,11 +289,11 @@ function renderChart(sim, horizonYears) {
     `<defs>` +
     `<linearGradient id="grad-loss" gradientUnits="userSpaceOnUse" x1="0" y1="${yZero}" x2="0" y2="${top}">` +
     `<stop offset="0" style="stop-color:var(--loss)" stop-opacity="0"/>` +
-    `<stop offset="1" style="stop-color:var(--loss)" stop-opacity="0.14"/>` +
+    `<stop offset="1" style="stop-color:var(--loss)" stop-opacity="0"/>` +
     `</linearGradient>` +
     `<linearGradient id="grad-gain" gradientUnits="userSpaceOnUse" x1="0" y1="${yZero}" x2="0" y2="${top + ph}">` +
     `<stop offset="0" style="stop-color:var(--gain)" stop-opacity="0"/>` +
-    `<stop offset="1" style="stop-color:var(--gain)" stop-opacity="0.14"/>` +
+    `<stop offset="1" style="stop-color:var(--gain)" stop-opacity="0"/>` +
     `</linearGradient>` +
     `</defs>`;
   if (yZero - top > 0.5) {
@@ -348,8 +348,8 @@ function renderChart(sim, horizonYears) {
   const endBuyY = y(sim.buySeries[n]);
   const endRentY = y(sim.rentSeries[n]);
   const endX = x(n);
-  g += `<circle cx="${endX}" cy="${endBuyY}" r="4.5" fill="var(--series-buy)" stroke="var(--surface)" stroke-width="2"/>`;
-  g += `<circle cx="${endX}" cy="${endRentY}" r="4.5" fill="var(--series-rent)" stroke="var(--surface)" stroke-width="2"/>`;
+  g += `<rect x="${endX - 4}" y="${endBuyY - 4}" width="8" height="8" fill="var(--series-buy)" stroke="var(--surface)" stroke-width="2"/>`;
+  g += `<rect x="${endX - 4}" y="${endRentY - 4}" width="8" height="8" fill="var(--series-rent)" stroke="var(--surface)" stroke-width="2"/>`;
 
   // direct end labels (nudge apart if they collide)
   let lBuyY = endBuyY,
@@ -371,13 +371,13 @@ function renderChart(sim, horizonYears) {
 
   // hover layer
   g += `<line id="crosshair" x1="0" x2="0" y1="${top}" y2="${top + ph}" stroke="var(--baseline)" stroke-width="1" visibility="hidden"/>`;
-  g += `<circle id="hover-buy" r="4" fill="var(--series-buy)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
-  g += `<circle id="hover-rent" r="4" fill="var(--series-rent)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
+  g += `<rect id="hover-buy" width="8" height="8" fill="var(--series-buy)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
+  g += `<rect id="hover-rent" width="8" height="8" fill="var(--series-rent)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
   g += `<rect id="hit" x="${left}" y="${top}" width="${pw}" height="${ph}" fill="transparent"/>`;
 
   host.innerHTML =
     `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Line chart of cumulative net cost of buying versus renting over ${horizonYears} years">` +
-    `<style>.ax{font:11px system-ui,sans-serif;fill:var(--text-muted)}.end-label{font:600 12px system-ui,sans-serif;fill:var(--text-secondary)}.end-value{font:11px system-ui,sans-serif;fill:var(--text-muted)}.dollar{font:700 14px system-ui,sans-serif;paint-order:stroke;stroke:var(--surface);stroke-width:3px}</style>` +
+    `<style>.ax{font:11px Archivo,system-ui,sans-serif;fill:var(--text-muted)}.end-label{font:600 12px Archivo,system-ui,sans-serif;fill:var(--text-secondary)}.end-value{font:11px Archivo,system-ui,sans-serif;fill:var(--text-muted)}.dollar{font:700 14px Archivo,system-ui,sans-serif;paint-order:stroke;stroke:var(--surface);stroke-width:3px}</style>` +
     g +
     `</svg>`;
 
@@ -408,11 +408,11 @@ function attachHover(svg, sim, x, y) {
     crosshair.setAttribute("x1", cx);
     crosshair.setAttribute("x2", cx);
     crosshair.removeAttribute("visibility");
-    dotBuy.setAttribute("cx", cx);
-    dotBuy.setAttribute("cy", y(sim.buySeries[m]));
+    dotBuy.setAttribute("x", cx - 4);
+    dotBuy.setAttribute("y", y(sim.buySeries[m]) - 4);
     dotBuy.removeAttribute("visibility");
-    dotRent.setAttribute("cx", cx);
-    dotRent.setAttribute("cy", y(sim.rentSeries[m]));
+    dotRent.setAttribute("x", cx - 4);
+    dotRent.setAttribute("y", y(sim.rentSeries[m]) - 4);
     dotRent.removeAttribute("visibility");
 
     const d = sim.detail;
@@ -515,7 +515,24 @@ function verdictHTML(sim, v) {
 }
 
 function renderVerdict(sim, v) {
-  document.getElementById("verdict").innerHTML = verdictHTML(sim, v);
+  const diff = sim.netRent - sim.netBuy;
+  const winner = diff >= 0 ? "Buying" : "Renting";
+  let breakevenText;
+  if (sim.breakevenMonth === null) {
+    breakevenText =
+      diff >= 0
+        ? ""
+        : `Buying never breaks even within ${v.horizon} years under these assumptions.`;
+  } else if (sim.breakevenMonth === 0) {
+    breakevenText = "Buying is ahead from day one.";
+  } else {
+    breakevenText = `Buying breaks even after about ${yearsLabel(sim.breakevenMonth)}.`;
+  }
+  document.getElementById("scenario").textContent =
+    `If you buy a ${money(v.price)} home instead of renting at ${money(v.rent)}/mo for ${v.horizon} years:`;
+  document.getElementById("verdict-main").innerHTML =
+    `${winner} comes out ahead by ${money(Math.abs(diff))}.`;
+  document.getElementById("verdict-sub").textContent = breakevenText;
 }
 
 function renderTiles(sim) {
