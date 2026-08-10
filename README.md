@@ -9,6 +9,9 @@ for investment returns on the down payment they never had to spend.
 Plain HTML/CSS/JS. No framework, no build step, no dependencies, no tracking.
 Everything is computed in the browser.
 
+![The verdict for a $500,000 home against $2,500 a month in rent, the three
+net-cost tiles, the inputs, and the cumulative net cost chart](screenshot.jpg)
+
 ## The model
 
 Simulated month by month over the chosen time horizon:
@@ -50,4 +53,10 @@ Open Graph, JSON-LD, sitemap, robots) in `index.html`, `sitemap.xml`, and
   HTML, not rendered by JS.
 - `FAQPage` and `WebApplication` JSON-LD structured data.
 - Meta description, canonical, Open Graph, and Twitter card tags.
+- `screenshot.jpg` doubles as the social card (`og:image`, `twitter:image`) and
+  the README image above, so there is one file to update when the UI changes.
 - No render-blocking third-party assets; should score ~100 on Lighthouse.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
